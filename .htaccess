@@ -1,0 +1,6 @@
+# Pass the Authorization header through to PHP (some shared hosts drop it).
+RewriteEngine On
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+<Files "lib.php">
+  Require all denied
+</Files>
