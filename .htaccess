@@ -4,3 +4,8 @@ RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 <Files "lib.php">
   Require all denied
 </Files>
+# The site is deployed by git: never serve the repository itself, or the private folder.
+RedirectMatch 404 /\.git
+<FilesMatch "^(releases\.json|revoked\.txt)$">
+  Require all denied
+</FilesMatch>
