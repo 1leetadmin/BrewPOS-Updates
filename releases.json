@@ -1,0 +1,13 @@
+[
+ {
+  "version": "1.0.5",
+  "file": "BrewPOS-Windows-1.0.5-Portable.exe",
+  "sha256": "1e75115e5a71e066fa176df70735b562a21fc4fa6cfda2fa3d8878ca370b6b6f",
+  "notes": "Sold-out and modifier switches no longer jump when tapped. Update check fixed.",
+  "chunks": [
+   "1.0.5/part-00",
+   "1.0.5/part-01",
+   "1.0.5/part-02"
+  ]
+ }
+]

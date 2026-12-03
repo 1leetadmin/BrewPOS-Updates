@@ -71,7 +71,49 @@ function fail(int $code, string $msg): void {
 
 /** releases.json in the private folder: [{"version":"1.0.3","file":"BrewPOS-1.0.3-Portable.exe","sha256":"...","notes":"..."}], newest last. */
 function releases(): array {
-    $f = private_dir() . '/releases.json';
-    $r = is_file($f) ? json_decode(file_get_contents($f), true) : null;
-    return is_array($r) ? $r : [];
+    // The private folder wins; otherwise the manifest that is deployed with the code (no secrets in it).
+    foreach ([private_dir() . '/releases.json', __DIR__ . '/releases.json'] as $f) {
+        $r = is_file($f) ? json_decode(file_get_contents($f), true) : null;
+        if (is_array($r)) return $r;
+    }
+    return [];
+}
+
+/**
+ * The installer's path in the private folder. When it is not there yet and the release names a `source`
+ * (an https GitHub release file), fetch it once, check its SHA-256, and keep it for every later download.
+ * Returns '' when it cannot be had.
+ */
+function release_file(array $r): string {
+    $dir = private_dir() . '/releases';
+    $path = $dir . '/' . basename($r['file']); // basename: no ../ tricks
+    if (is_file($path)) return $path;
+    if (!is_dir($dir) && !@mkdir($dir, 0750, true)) return '';
+    $guard = private_dir() . '/.htaccess';
+    if (!is_file($guard)) @file_put_contents($guard, "Require all denied\n");
+    if (!empty($r['chunks']) && is_array($r['chunks'])) { // installer shipped in pieces next to this code (GitHub's 100 MB file limit)
+        $part = $path . '.' . bin2hex(random_bytes(4)) . '.part';
+        $out = @fopen($part, 'wb');
+        if (!$out) return '';
+        foreach ($r['chunks'] as $c) {
+            $cp = __DIR__ . '/chunks/' . basename(dirname((string)$c)) . '/' . basename((string)$c);
+            $in = @fopen($cp, 'rb');
+            if (!$in) { fclose($out); @unlink($part); return ''; }
+            stream_copy_to_stream($in, $out);
+            fclose($in);
+        }
+        fclose($out);
+        if (!hash_equals(strtolower($r['sha256'] ?? ''), hash_file('sha256', $part))) { @unlink($part); return ''; }
+        return @rename($part, $path) ? $path : '';
+    }
+    $src = $r['source'] ?? '';
+    if (!preg_match('#^https://github\.com/1leetadmin/BrewPOS-Updates/releases/download/[\w.\-]+/[\w.\-]+$#', $src)) return '';
+    $part = $path . '.' . bin2hex(random_bytes(4)) . '.part';
+    $in = @fopen($src, 'rb', false, stream_context_create(['http' => ['follow_location' => 1, 'max_redirects' => 5, 'timeout' => 120, 'header' => "User-Agent: BrewPOS-update-server\r\n"]]));
+    $out = $in ? @fopen($part, 'wb') : false;
+    if (!$in || !$out) { if ($in) fclose($in); return ''; }
+    $n = stream_copy_to_stream($in, $out);
+    fclose($in); fclose($out);
+    if (!$n || !hash_equals(strtolower($r['sha256'] ?? ''), hash_file('sha256', $part))) { @unlink($part); return ''; }
+    return @rename($part, $path) ? $path : '';
 }
